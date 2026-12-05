@@ -17,6 +17,7 @@ from pathlib import Path
 
 API_URL = "https://api.github.com/graphql"
 README = Path("README.md")
+ORGS = ["seas-tools"]  # organizations whose repos should also be counted
 TOP_N = 8          # languages shown individually; the rest collapse into "Other"
 MIN_SLICE = 0.005  # languages under 0.5% get folded into "Other"
 BAR_W = 10         # width of each bar, in characters
@@ -41,8 +42,25 @@ query($after: String) {
 """
 
 
-def fetch_page(token, after=None):
-    body = json.dumps({"query": QUERY, "variables": {"after": after}}).encode()
+ORG_QUERY = """
+query($org: String!, $after: String) {
+  organization(login: $org) {
+    repositories(first: 100, after: $after, isFork: false) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        isPrivate
+        languages(first: 100) {
+          edges { size node { name } }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+def fetch_page(token, query, variables):
+    body = json.dumps({"query": query, "variables": variables}).encode()
     req = urllib.request.Request(
         API_URL,
         data=body,
@@ -57,16 +75,18 @@ def fetch_page(token, after=None):
         payload = json.load(res)
     if payload.get("errors"):
         raise SystemExit(f"GitHub API error: {payload['errors'][0].get('message')}")
-    return payload["data"]["viewer"]["repositories"]
+    return payload["data"]
 
 
-def collect(token, include_private):
-    """Sum language bytes across your repos (public only, unless asked)."""
-    totals = {}
+def collect_repos(token, query, base_vars, extract, totals, include_private):
+    """Paginate a repository connection and add language bytes into totals."""
     after = None
     repo_count = 0
     while True:
-        page = fetch_page(token, after)
+        data = fetch_page(token, query, {**base_vars, "after": after})
+        page = extract(data)
+        if page is None:
+            return repo_count
         for repo in page["nodes"]:
             if repo["isPrivate"] and not include_private:
                 continue
@@ -80,7 +100,30 @@ def collect(token, include_private):
         if page["pageInfo"]["hasNextPage"]:
             after = page["pageInfo"]["endCursor"]
         else:
-            return totals, repo_count
+            return repo_count
+
+
+def collect(token, include_private):
+    """Sum language bytes across your repos and configured orgs."""
+    totals = {}
+    repo_count = collect_repos(
+        token,
+        QUERY,
+        {},
+        lambda d: d["viewer"]["repositories"],
+        totals,
+        include_private,
+    )
+    for org in ORGS:
+        repo_count += collect_repos(
+            token,
+            ORG_QUERY,
+            {"org": org},
+            lambda d: d["organization"]["repositories"] if d["organization"] else None,
+            totals,
+            include_private,
+        )
+    return totals, repo_count
 
 
 def rank(totals):
