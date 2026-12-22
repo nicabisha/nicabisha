@@ -18,7 +18,7 @@ from pathlib import Path
 API_URL = "https://api.github.com/graphql"
 README = Path("README.md")
 ORGS = ["seas-tools"]  # organizations whose repos should also be counted
-TOP_N = 8          # languages shown individually; the rest collapse into "Other"
+TOP_N = 3          # languages shown individually; the rest collapse into "Other"
 MIN_SLICE = 0.005  # languages under 0.5% get folded into "Other"
 BAR_W = 10         # width of each bar, in characters
 MAX_NAME_W = 16    # longest language name before truncation
@@ -51,6 +51,22 @@ query($org: String!, $after: String) {
         isPrivate
         languages(first: 100) {
           edges { size node { name } }
+        }
+      }
+    }
+  }
+}
+"""
+
+
+CONTRIBUTIONS_QUERY = """
+query {
+  viewer {
+    contributionsCollection {
+      contributionCalendar {
+        totalContributions
+        weeks {
+          contributionDays { contributionCount }
         }
       }
     }
@@ -157,15 +173,32 @@ def fit_name(name, width):
     return name[: width - 1].rstrip(" .,;:-") + "…"
 
 
-def render_ascii(rankings, repo_count):
+def fetch_contributions(token):
+    """Return (contributions in the past year, longest day streak)."""
+    data = fetch_page(token, CONTRIBUTIONS_QUERY, {})
+    cal = data["viewer"]["contributionsCollection"]["contributionCalendar"]
+    best = cur = 0
+    for week in cal["weeks"]:
+        for day in week["contributionDays"]:
+            cur = cur + 1 if day["contributionCount"] > 0 else 0
+            best = max(best, cur)
+    return cal["totalContributions"], best
+
+
+def render_ascii(rankings, repo_count, contribs, streak):
     """Return the chart as a list of plain text lines."""
     if not rankings:
         return [f"languages · no data across {repo_count} repos yet"]
     name_w = min(max(len(name) for name, _ in rankings), MAX_NAME_W)
+    # stat labels share the name column; make sure they fit too
+    name_w = min(max(name_w, len("contribs")), MAX_NAME_W)
     lines = [f"languages · {repo_count} {'repo' if repo_count == 1 else 'repos'}"]
     for name, frac in rankings:
         pct = f"{frac * 100:.1f}%"
         lines.append(f"{fit_name(name, name_w):<{name_w}}  {bar(frac)}  {pct:>6}")
+    lines.append("")
+    lines.append(f"{'contribs':<{name_w}}  · {contribs:,} past year")
+    lines.append(f"{'streak':<{name_w}}  · {streak} days")
     return lines
 
 
@@ -218,7 +251,8 @@ def main():
 
     totals, repo_count = collect(token, args.include_private)
     rankings = rank(totals)
-    write_readme(render_ascii(rankings, repo_count))
+    contribs, streak = fetch_contributions(token)
+    write_readme(render_ascii(rankings, repo_count, contribs, streak))
 
     scope = "all repos" if args.include_private else "public repos only"
     print(f"Updated {README} ({repo_count} {scope}, {len(rankings)} languages)")
