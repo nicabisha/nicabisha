@@ -1,4 +1,4 @@
-name: Update stats
+name: Update profile stats
 
 on:
   schedule:

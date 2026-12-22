@@ -193,8 +193,8 @@ def render_ascii(rankings, repo_count, contribs, streak):
     # stat labels share the name column; make sure they fit too
     name_w = min(max(name_w, len("contribs")), MAX_NAME_W)
     lines = [
-        f"{'contribs':<{name_w}}  · {contribs:,} past year",
-        f"{'streak':<{name_w}}  · {streak} days",
+        f"{'contribs':<{name_w}} · {contribs:,} past year",
+        f"{'streak':<{name_w}} · {streak} days",
         "",
         f"languages · {repo_count} {'repo' if repo_count == 1 else 'repos'}",
     ]
