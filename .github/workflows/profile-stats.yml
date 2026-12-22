@@ -1,4 +1,4 @@
-name: Update language stats
+name: Update stats
 
 on:
   schedule:
