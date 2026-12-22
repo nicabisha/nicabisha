@@ -188,20 +188,31 @@ def fetch_contributions(token):
 def render_ascii(rankings, repo_count, contribs, streak):
     """Return the chart as a list of plain text lines."""
     if not rankings:
-        return [f"languages · no data across {repo_count} repos yet"]
+        return [f"projects · no data across {repo_count} repos yet"]
     name_w = min(max(len(name) for name, _ in rankings), MAX_NAME_W)
-    # stat labels share the name column; make sure they fit too
-    name_w = min(max(name_w, len("contribs")), MAX_NAME_W)
-    lines = [
-        f"{'contribs':<{name_w}} · {contribs:,} past year",
-        f"{'streak':<{name_w}} · {streak} days",
-        "",
-        f"languages · {repo_count} {'repo' if repo_count == 1 else 'repos'}",
+    bar_w = name_w + 2 + BAR_W + 2 + 6
+    # header: labels left-aligned, values right-aligned to the chart's edge
+    label_w = max(len(s) for s in ("contribs", "streak", "projects"))
+    COLON_SHIFT = 2  # gap between the labels and the aligned colon column
+    header = [
+        ("contribs", f"{contribs:,} past year"),
+        ("streak", f"{streak} days"),
+        ("projects", f"{repo_count} {'repo' if repo_count == 1 else 'repos'}"),
     ]
+    colon_col = label_w + COLON_SHIFT
+    val_w = max(max(len(v) for _, v in header), bar_w - colon_col - 2)
+    bar_w = max(bar_w, colon_col + 2 + val_w)  # header can widen a tiny panel
+    lines = [
+        f"{label:<{colon_col}}: {value:>{val_w}}" for label, value in header
+    ]
+    lines.append("─" * bar_w)  # separator, same width as the panel
     for name, frac in rankings:
         pct = f"{frac * 100:.1f}%"
         lines.append(f"{fit_name(name, name_w):<{name_w}}  {bar(frac)}  {pct:>6}")
-    return lines
+    # the table cell centers each line, so pad everything to one width or
+    # short lines (contribs/streak/projects) get individually re-centered
+    width = max(len(line) for line in lines)
+    return [line.ljust(width) for line in lines]
 
 
 def write_readme(lines):
