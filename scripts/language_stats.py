@@ -20,7 +20,7 @@ README = Path("README.md")
 ORGS = ["seas-tools"]  # organizations whose repos should also be counted
 TOP_N = 3          # languages shown individually; the rest collapse into "Other"
 MIN_SLICE = 0.005  # languages under 0.5% get folded into "Other"
-BAR_W = 10         # width of each bar, in characters
+BAR_W = 14         # width of each bar, in characters
 MAX_NAME_W = 16    # longest language name before truncation
 
 STATS_BLOCK = re.compile(r"(<!-- stats:start -->)(.*?)(<!-- stats:end -->)", re.DOTALL)
